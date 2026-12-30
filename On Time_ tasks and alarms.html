@@ -1,0 +1,233 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>On Time: tasks and alarms</title>
+<meta name="claude:search" content="A to-do checklist and alarm reminder app for daily tasks. Add tasks with notes and due times, tick them off, snooze or dismiss ringing alarms, and track progress. Minimal design with lime accents and a dark mode.">
+<style>
+:root{--bg:#F9FAFB;--card:#fff;--ink:#111;--mute:#6b7280;--line:#e5e7eb;--lime:#A3E635;--red:#b91c1c;--amb:#fef3c7}
+.dark{--bg:#0A0A0A;--card:#171717;--ink:#f5f5f5;--mute:#a3a3a3;--line:#2a2a2a;--red:#fca5a5;--amb:#3b2607;color-scheme:dark}
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif}
+main{max-width:620px;margin:auto;padding:20px 16px 80px}
+button,input,textarea{font:inherit;color:inherit}
+button{cursor:pointer;background:none;border:1px solid var(--line);border-radius:10px;padding:8px 12px}
+:focus-visible{outline:3px solid var(--lime);outline-offset:2px}
+header{display:flex;justify-content:space-between;align-items:start;gap:12px}
+h1{margin:0;font-size:clamp(28px,8vw,40px);letter-spacing:-.03em;line-height:1.1}
+.sub{color:var(--mute);margin:4px 0 0}
+#bar{height:14px;background:var(--line);border-radius:9px;overflow:hidden;margin:16px 0 6px}
+#fill{height:100%;width:0;background:var(--lime);transition:width .4s}
+#unlock{width:100%;background:var(--amb);border:0;margin-top:12px;text-align:left}
+form{position:sticky;top:env(safe-area-inset-top,0px);z-index:2;background:var(--bg);padding:14px 0 8px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+input,textarea{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 12px;min-width:0}
+#title{flex:1}
+#more{display:grid;gap:8px;margin-top:8px}
+.primary{background:var(--ink);color:var(--bg);border-color:var(--ink);font-weight:650}
+nav{display:flex;gap:6px;margin:8px 0 12px}
+nav button[aria-pressed=true]{background:var(--lime);border-color:var(--lime);color:#111;font-weight:650}
+ul{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+li{display:flex;gap:12px;align-items:start;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px}
+li.ring{border:2px solid var(--lime);box-shadow:0 0 0 5px #a3e63555}
+.check{width:28px;height:28px;flex:none;border:2px solid var(--ink);border-radius:8px;padding:0;font-weight:800}
+.done .check{background:var(--lime);border-color:var(--lime);color:#111;animation:tick .35s}
+@keyframes tick{50%{transform:scale(1.3)}}
+.body{flex:1;min-width:0;overflow-wrap:anywhere}
+.name{font-weight:600}.done .name{text-decoration:line-through;color:var(--mute)}
+.note{color:var(--mute);font-size:14px;white-space:pre-wrap}
+.tag{display:inline-block;font-size:13px;padding:2px 8px;margin:6px 4px 0 0;border-radius:6px;border:1px solid var(--line);background:none}
+.late{background:var(--amb);color:var(--red);border:0;font-weight:700}
+.acts{display:flex;gap:2px}.acts button{border:0;padding:4px 6px}
+details{margin-top:16px}summary{cursor:pointer;font-weight:650;padding:6px 0}
+.empty{text-align:center;color:var(--mute);padding:36px 12px}
+.empty b{display:block;font-size:44px}
+dialog{border:3px solid var(--lime);border-radius:20px;background:var(--card);color:var(--ink);width:min(92vw,420px);padding:24px;text-align:center}
+dialog::backdrop{background:#000c}
+dialog .bell{font-size:56px;display:inline-block;animation:shake .5s infinite}
+@keyframes shake{25%{transform:rotate(18deg)}75%{transform:rotate(-18deg)}}
+dialog button{width:100%;margin-top:8px;padding:12px}
+#toast{position:fixed;bottom:calc(16px + env(safe-area-inset-bottom,0px));left:50%;transform:translateX(-50%);width:min(92vw,440px);background:var(--ink);color:var(--bg);border-radius:12px;padding:10px 14px;display:flex;justify-content:space-between;align-items:center;gap:10px;z-index:3}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style></head><body>
+<main>
+<header><div><h1 id="day"></h1><p class="sub" id="count" aria-live="polite"></p></div><button id="theme" aria-label="Toggle dark mode">◐</button></header>
+<div id="bar" role="progressbar" aria-label="Today’s progress" aria-valuemin="0" aria-valuemax="100"><div id="fill"></div></div>
+<button id="unlock">🔈 Tap anywhere to turn on alarm sound.</button>
+<form id="form" novalidate>
+  <div class="row"><input id="title" placeholder="Add a task" aria-label="Task title" maxlength="140" autocomplete="off"><button class="primary" id="save">Add task</button></div>
+  <div id="more" hidden>
+    <textarea id="note" rows="2" placeholder="Short note (optional)" aria-label="Note" maxlength="500"></textarea>
+    <div class="row"><input type="date" id="date" aria-label="Due date"><input type="time" id="time" aria-label="Due and reminder time">
+    <label class="row"><input type="checkbox" id="alarm" checked> Alarm sound</label><button type="button" id="cancel">Cancel</button></div>
+  </div>
+</form>
+<nav aria-label="Filter tasks"><button data-f="all">All</button><button data-f="pending">Pending</button><button data-f="done">Completed</button></nav>
+<div id="empty" class="empty"></div>
+<ul id="pending"></ul>
+<details id="doneBox"><summary id="doneSum"></summary><ul id="done"></ul></details>
+</main>
+<dialog id="pop" role="alertdialog" aria-labelledby="popTitle">
+  <span class="bell">⏰</span><h2 id="popTitle"></h2><p id="popNote" class="sub"></p>
+  <button class="primary" data-a="done">Mark as Done</button><button data-a="snooze">Snooze 5 min</button><button data-a="dismiss">Dismiss</button>
+</dialog>
+<div id="toast" role="status" hidden><span id="msg"></span><button id="undo">Undo</button></div>
+<script>
+const $=id=>document.getElementById(id), KEY='ontime-v1';
+let S={tasks:[],dark:matchMedia('(prefers-color-scheme: dark)').matches,filter:'all',open:false};
+try{const d=JSON.parse(localStorage.getItem(KEY));if(d&&Array.isArray(d.tasks))S={...S,...d}}catch(e){}
+let editing=null,ringing=null,audio=null,loop=null,rings=0,toastT,removed=null;
+
+function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){toast('Could not save. Browser storage is full or blocked.')}}
+function toast(text,undo){$('msg').textContent=text;$('undo').hidden=!undo;$('toast').hidden=false;clearTimeout(toastT);toastT=setTimeout(()=>{$('toast').hidden=true;removed=null},6000)}
+const find=id=>S.tasks.find(t=>t.id===id);
+const pad=n=>String(n).padStart(2,'0');
+const ymd=d=>`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
+function when(ms){const d=new Date(ms),time=d.toLocaleTimeString([],{hour:'numeric',minute:'2-digit'});return ymd(d)===ymd(new Date())?time:d.toLocaleDateString([],{month:'short',day:'numeric'})+', '+time}
+
+function el(tag,cls,text){const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e}
+function btn(cls,text,label,fn){const b=el('button',cls,text);b.type='button';b.setAttribute('aria-label',label);b.onclick=fn;return b}
+
+function card(t){
+  const li=el('li',(t.done?'done':'')+(ringing===t.id?' ring':'')),body=el('div','body');
+  const c=btn('check',t.done?'✓':'',(t.done?'Reopen ':'Complete ')+t.title,()=>toggle(t.id));
+  body.append(el('div','name',t.title));
+  if(t.note)body.append(el('div','note',t.note));
+  if(t.due){
+    body.append(btn('tag','🕒 '+when(t.due),'Edit reminder time',()=>edit(t,true)));
+    if(!t.done&&t.due<=Date.now())body.append(el('span','tag late','Overdue'));
+  }
+  const acts=el('div','acts');
+  acts.append(
+    btn('',t.due&&t.alarm?'🔔':'🔕',!t.due?'Set reminder':t.alarm?'Turn alarm sound off':'Turn alarm sound on',()=>{
+      if(!t.due)return edit(t,true);
+      t.alarm=!t.alarm;save();render();toast(t.alarm?'Alarm sound on':'Alarm sound off. You will still get the pop-up.')}),
+    btn('','✎','Edit task',()=>edit(t)),
+    btn('','🗑','Delete task',()=>remove(t.id)));
+  li.append(c,body,acts);return li;
+}
+
+function render(){
+  document.documentElement.classList.toggle('dark',S.dark);
+  const now=new Date(),today=ymd(now);
+  $('day').textContent=now.toLocaleDateString([],{weekday:'long',month:'long',day:'numeric'});
+  const daily=S.tasks.filter(t=>t.done?ymd(new Date(t.doneAt))===today:!t.due||ymd(new Date(t.due))<=today);
+  const n=daily.filter(t=>t.done).length,pct=daily.length?Math.round(n/daily.length*100):0;
+  $('count').textContent=daily.length?`${n} of ${daily.length} tasks done today`:'Nothing due today';
+  $('fill').style.width=pct+'%';$('bar').setAttribute('aria-valuenow',pct);
+  const open=S.tasks.filter(t=>!t.done).sort((a,b)=>(a.due||Infinity)-(b.due||Infinity));
+  const done=S.tasks.filter(t=>t.done).sort((a,b)=>b.doneAt-a.doneAt);
+  const f=S.filter;
+  $('pending').replaceChildren(...(f==='done'?[]:open.map(card)));
+  $('done').replaceChildren(...done.map(card));
+  $('doneBox').hidden=f==='pending'||!done.length;
+  $('doneBox').open=f==='done'||S.open;
+  $('doneSum').textContent=`Completed (${done.length})`;
+  let msg='';
+  if(!S.tasks.length)msg='No tasks yet — add your first goal above.';
+  else if(f==='done'&&!done.length)msg='Nothing completed yet. Tick a task to see it here.';
+  else if(f!=='done'&&!open.length)msg='All caught up.';
+  $('empty').hidden=!msg;$('empty').replaceChildren(el('b','',S.tasks.length?'✓':'📝'),el('span','',msg));
+  document.querySelectorAll('nav button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.f===f));
+  $('unlock').hidden=audio?.state==='running'||!open.some(t=>t.due&&t.alarm);
+}
+
+function ctx(){
+  try{audio=audio||new (window.AudioContext||window.webkitAudioContext)();if(audio.state!=='running')audio.resume().then(()=>$('unlock').hidden=true).catch(()=>{})}catch(e){}
+  return audio;
+}
+function beep(freq,at,vol){
+  const o=audio.createOscillator(),g=audio.createGain(),s=audio.currentTime+at;
+  o.type='triangle';o.frequency.value=freq;
+  g.gain.setValueAtTime(.001,s);g.gain.exponentialRampToValueAtTime(vol,s+.03);g.gain.exponentialRampToValueAtTime(.001,s+.4);
+  o.connect(g).connect(audio.destination);o.start(s);o.stop(s+.45);
+}
+function chime(){
+  if(!ctx()||audio.state!=='running')return;
+  const urgent=rings>4,vol=Math.min(.1+rings++*.05,.6);
+  [660,880,1100].forEach((f,i)=>beep(urgent?f*1.25:f,i*(urgent?.14:.28),vol));
+}
+function tick(){if(ctx()&&audio.state==='running')beep(1320,0,.12)}
+
+function check(){
+  if(!ringing){
+    const t=S.tasks.filter(t=>!t.done&&t.due&&!t.fired&&t.due<=Date.now()).sort((a,b)=>a.due-b.due)[0];
+    if(t){
+      ringing=t.id;rings=0;
+      $('popTitle').textContent=t.title;$('popNote').textContent=(t.note?t.note+' · ':'')+'Due '+when(t.due);
+      $('pop').showModal();
+      if(t.alarm){chime();loop=setInterval(chime,1600)}
+      try{if(window.Notification&&Notification.permission==='granted')new Notification('Task due: '+t.title,{body:t.note,tag:t.id})}catch(e){}
+    }
+  }
+  render();
+}
+function stop(){clearInterval(loop);ringing=null;if($('pop').open)$('pop').close()}
+
+function toggle(id){
+  const t=find(id);if(!t)return;
+  t.done=!t.done;t.doneAt=t.done?Date.now():null;
+  if(t.done){t.fired=true;tick();if(ringing===id)stop()}
+  else t.fired=!!t.due&&t.due<=Date.now();
+  save();render();
+}
+function remove(id){
+  if(ringing===id)stop();
+  if(editing===id)reset();
+  removed=find(id);S.tasks=S.tasks.filter(t=>t.id!==id);save();render();toast('Task deleted',true);
+}
+function reset(){editing=null;$('form').reset();$('more').hidden=true;$('save').textContent='Add task'}
+function edit(t,atTime){
+  editing=t.id;$('more').hidden=false;$('save').textContent='Save changes';
+  $('title').value=t.title;$('note').value=t.note;$('alarm').checked=t.alarm;
+  const d=t.due&&new Date(t.due);
+  $('date').value=d?ymd(d):'';$('time').value=d?pad(d.getHours())+':'+pad(d.getMinutes()):'';
+  $(atTime?'time':'title').focus();$('form').scrollIntoView();
+}
+
+$('form').onsubmit=e=>{
+  e.preventDefault();
+  const title=$('title').value.trim();
+  if(!title){toast('Enter a task title first.');return $('title').focus()}
+  const date=$('date').value,time=$('time').value,old=editing&&find(editing);
+  let due=null,info='';
+  if(date||time){
+    const day=date||ymd(new Date());
+    due=new Date(`${day}T${time||'23:59'}`).getTime();
+    if(!Number.isFinite(due))return toast('That date or time is not valid.');
+    const unchanged=old&&old.due===due;
+    if(!unchanged&&due<=Date.now()){
+      if(day!==ymd(new Date()))return toast('That date has passed. Pick a later one.');
+      const d=new Date(due);d.setDate(d.getDate()+1);due=d.getTime();info='That time has passed today, so it’s set for tomorrow.';
+    }
+    if(S.tasks.some(t=>!t.done&&t.id!==editing&&t.due===due))info+=' Another task has the same time; alarms will ring one after another.';
+    ctx();
+    try{if(window.Notification&&Notification.permission==='default')Notification.requestPermission()}catch(e){}
+  }
+  const data={title,note:$('note').value.trim(),due,alarm:$('alarm').checked};
+  if(old){if(old.due!==due)old.fired=false;Object.assign(old,data)}
+  else S.tasks.push({id:Date.now().toString(36)+Math.random().toString(36).slice(2),done:false,doneAt:null,fired:false,...data});
+  save();reset();check();if(info)toast(info.trim());
+};
+$('title').onfocus=()=>$('more').hidden=false;
+$('cancel').onclick=reset;
+$('pop').addEventListener('cancel',e=>e.preventDefault());
+$('pop').querySelectorAll('button').forEach(b=>b.onclick=()=>{
+  const t=find(ringing),a=b.dataset.a;stop();
+  if(t){
+    if(a==='done')toggle(t.id);
+    else{if(a==='snooze'){t.due=Date.now()+300000;t.fired=false}else t.fired=true;save()}
+  }
+  check();
+});
+$('pop').addEventListener('close',()=>{if(ringing)$('pop').showModal()});
+$('undo').onclick=()=>{if(removed){S.tasks.push(removed);removed=null;save();$('toast').hidden=true;check()}};
+$('theme').onclick=()=>{S.dark=!S.dark;save();render()};
+document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{S.filter=b.dataset.f;save();render()});
+$('doneSum').onclick=e=>{e.preventDefault();if(S.filter!=='done'){S.open=!S.open;save();render()}};
+['pointerdown','keydown'].forEach(n=>addEventListener(n,ctx));
+addEventListener('storage',e=>{if(e.key===KEY&&e.newValue){S=JSON.parse(e.newValue);if(ringing&&(!find(ringing)||find(ringing).done||find(ringing).fired))stop();render()}});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)check()});
+setInterval(check,10000);check();
+</script>
+</body></html>
